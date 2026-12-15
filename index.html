@@ -10,8 +10,7 @@
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;background:#111;color:#eee;font-family:system-ui,Arial,sans-serif}
 body{display:flex;flex-direction:column;padding:16px;gap:14px}
-#topo{display:flex;justify-content:space-between;align-items:center;gap:10px}
-#cliente{font-size:26px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cliente{font-size:28px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 button{background:#2a2a2a;color:#eee;border:1px solid #444;border-radius:10px;font-size:17px;padding:12px 16px}
 #numeros{display:flex;gap:14px}
 .caixa{flex:1;background:#1c1c1c;border-radius:16px;padding:14px;text-align:center}
@@ -21,54 +20,51 @@ button{background:#2a2a2a;color:#eee;border:1px solid #444;border-radius:10px;fo
 #faltam.fim b{color:#2ecc71}
 #ultima{flex:1;border-radius:16px;padding:18px;display:flex;flex-direction:column;justify-content:center;text-align:center;background:#1c1c1c;transition:background .15s}
 #ultima .st{font-size:30px;font-weight:800}
-#ultima .nome{font-size:34px;margin-top:8px}
-#ultima .det{font-size:20px;color:#ccc;margin-top:6px}
+#ultima .nome{font-size:64px;font-weight:800;margin-top:8px}
+#ultima .det{font-size:22px;color:#ccc;margin-top:6px}
 #ultima.ok{background:#14532d}#ultima.rep{background:#7a5a00}#ultima.err{background:#7f1d1d}
-#lista{display:none;position:fixed;inset:0;background:#111;padding:16px;overflow:auto;font-size:19px}
+#lista{display:none;position:fixed;inset:0;background:#111;padding:16px;overflow:auto;font-size:20px}
 #lista li{padding:8px 0;border-bottom:1px solid #333;list-style:none}
 #rodape{display:flex;gap:10px;justify-content:flex-end}
-input[type=file]{display:none}
 </style>
 </head>
 <body>
-<div id="topo"><div id="cliente">Abra o PDF de etiquetas</div><button id="bPdf">Abrir PDF</button></div>
+<div id="cliente">Bipe o QR do projeto</div>
 <div id="numeros">
   <div class="caixa"><small>TOTAL</small><b id="nTotal">0</b></div>
   <div class="caixa" id="faltam"><small>FALTAM</small><b id="nFaltam">0</b></div>
 </div>
-<div id="ultima"><div class="st" id="uSt">Aguardando leitura</div><div class="nome" id="uNome"></div><div class="det" id="uDet"></div></div>
+<div id="ultima"><div class="st" id="uSt">Bipe o QR da folha do projeto</div><div class="nome" id="uNome"></div><div class="det" id="uDet"></div></div>
 <div id="rodape"><button id="bFaltantes">Ver faltantes</button><button id="bDesfazer">Desfazer última</button></div>
 <div id="lista"><button id="bFechar">Fechar</button><h2 style="margin:14px 0" id="lTit"></h2><ul id="lItens"></ul></div>
-<input type="file" id="arq" accept="application/pdf,.pdf">
-<script src="pdf.min.js"></script>
-<script src="jsQR.js"></script>
+<script src="codec.js"></script>
 <script>
-pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdf.worker.min.js';
 var $ = function(i){ return document.getElementById(i); };
-var CH = 'apconf_v1';           // tudo fica salvo aqui, a cada leitura
-var D = carregar();             // {ativo, projetos:{nome:{cliente,pecas:[{id,nome,modulo,seq}],lidas:{id:hora},ordem:[id]}}}
+var CH = 'apconf_v2';           // salvo no tablet a cada leitura
+// {ativo, projetos:{chave:{cliente, total, partes:{n:[{id,seq}]}, pecas:[...], lidas:{id:hora}, ordem:[id], usado}}}
+var D = carregar();
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 
 function carregar(){ try { return JSON.parse(localStorage.getItem(CH)) || {ativo:null, projetos:{}}; } catch(e){ return {ativo:null, projetos:{}}; } }
 function salvar(){ localStorage.setItem(CH, JSON.stringify(D)); }
 function P(){ return D.ativo && D.projetos[D.ativo]; }
+function pronto(p){ return p && p.pecas && p.pecas.length; }
+function rotulo(x){ return x.seq ? x.seq : 'ID ' + x.id; }
 
 function tela(){
   var p = P();
-  if (!p){ $('nTotal').textContent = 0; $('nFaltam').textContent = 0; return; }
+  if (!p){ $('cliente').textContent = 'Bipe o QR do projeto'; $('nTotal').textContent = 0; $('nFaltam').textContent = 0; return; }
+  $('cliente').textContent = p.cliente || 'Projeto';
+  if (!pronto(p)){ $('nTotal').textContent = '—'; $('nFaltam').textContent = '—'; return; }
   var tot = p.pecas.length, lid = Object.keys(p.lidas).length;
-  $('cliente').textContent = p.cliente;
-  $('nTotal').textContent = tot;
-  $('nFaltam').textContent = tot - lid;
-  $('faltam').className = 'caixa' + (tot && lid >= tot ? ' fim' : '');
+  $('nTotal').textContent = tot; $('nFaltam').textContent = tot - lid;
+  $('faltam').className = 'caixa' + (lid >= tot ? ' fim' : '');
 }
-function mostrar(cls, st, peca){
-  $('ultima').className = cls; $('uSt').textContent = st;
-  $('uNome').textContent = peca ? peca.nome : '';
-  $('uDet').textContent = peca ? [peca.modulo, peca.seq, 'ID ' + peca.id].filter(Boolean).join('  ·  ') : '';
+function mostrar(cls, st, nome, det){
+  $('ultima').className = cls; $('uSt').textContent = st; $('uNome').textContent = nome || ''; $('uDet').textContent = det || '';
 }
+function mostrarPeca(cls, st, x){ mostrar(cls, st, rotulo(x), x.seq ? 'ID ' + x.id : ''); }
 
-// ---- som ----
 var ac;
 function bip(freq, ms, n){
   try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); } catch(e){ return; }
@@ -76,168 +72,71 @@ function bip(freq, ms, n){
     o.frequency.value=freq; o.connect(g); g.connect(ac.destination); g.gain.value=.3; o.start(t); o.stop(t+ms/1000); }
 }
 
-// ---- leitura (bipador bluetooth = teclado) ----
-// Aceita o QR (URL com ...-<ID>-<usuário>) ou o código de barras (só o ID).
-// Procura no texto lido qualquer número que seja ID de peça do projeto: resiste a teclado com layout trocado.
+// ---- QR do projeto (folha gerada no PC) ----
+function lerProjeto(q){
+  var p = D.projetos[q.chave];
+  if (!p) p = D.projetos[q.chave] = {cliente: q.cliente, total: q.total, partes: {}, pecas: null, lidas: {}, ordem: []};
+  D.ativo = q.chave; p.usado = Date.now();
+  if (!pronto(p)){
+    p.partes[q.parte] = q.pecas;
+    var faltam = []; for (var i=1;i<=p.total;i++) if (!p.partes[i]) faltam.push(i);
+    if (faltam.length){ salvar(); tela(); mostrar('', 'QR ' + q.parte + ' de ' + p.total + ' lido', 'Falta QR ' + faltam.join(', '), 'Bipe os outros QR da folha do projeto'); bip(900,120); return; }
+    p.pecas = []; for (var k=1;k<=p.total;k++) p.pecas = p.pecas.concat(p.partes[k]); delete p.partes;
+    mostrar('ok', 'Projeto carregado', p.pecas.length + ' peças', 'Pode começar a bipar as peças'); bip(1200,120,2);
+  } else {
+    var lid = Object.keys(p.lidas).length;
+    mostrar('', 'Projeto retomado', (p.pecas.length - lid) + ' faltando', 'As peças já lidas continuam salvas'); bip(900,120);
+  }
+  // guarda só os 10 projetos mais recentes
+  var ks = Object.keys(D.projetos).sort(function(a,b){ return (D.projetos[b].usado||0) - (D.projetos[a].usado||0); });
+  ks.slice(10).forEach(function(k){ delete D.projetos[k]; });
+  salvar(); tela();
+}
+
+// ---- peça (QR da etiqueta ou código de barras) ----
 function ler(txt){
-  var p = P(); if (!p){ mostrar('err', 'Abra o PDF de etiquetas primeiro'); bip(200,400); return; }
+  var q = Codec.ler(txt); if (q) return lerProjeto(q);
+  var p = P();
+  if (!pronto(p)){ mostrar('err', 'Bipe primeiro o QR do projeto', '', 'Ele vem na folha impressa no escritório'); bip(200,400); return; }
   var nums = (txt.match(/\d{4,10}/g) || []).map(function(n){ return n.replace(/^0+(?=\d)/, ''); });
   var mapa = {}; p.pecas.forEach(function(x){ mapa[x.id] = x; });
   var peca = null;
-  for (var i=nums.length-1; i>=0 && !peca; i--) peca = mapa[nums[i]];   // de trás p/ frente: no QR o ID vem perto do fim
-  if (!peca){ mostrar('err', 'NÃO É DESTE PROJETO', {nome: txt.slice(-40), id: nums.join(' ')}); bip(180,500); return; }
-  if (p.lidas[peca.id]){ mostrar('rep', 'JÁ FOI LIDA', peca); bip(600,120,2); return; }
+  for (var i=nums.length-1; i>=0 && !peca; i--) peca = mapa[nums[i]];   // no QR o ID vem perto do fim
+  if (!peca){ mostrar('err', 'NÃO É DESTE PROJETO', '', nums.length ? 'ID ' + nums[nums.length-1] : txt.slice(-30)); bip(180,500); return; }
+  if (p.lidas[peca.id]){ mostrarPeca('rep', 'JÁ FOI LIDA', peca); bip(600,120,2); return; }
   p.lidas[peca.id] = Date.now(); p.ordem.push(peca.id); salvar();
   var falta = p.pecas.length - Object.keys(p.lidas).length;
-  mostrar('ok', falta ? 'OK' : 'TODAS AS PEÇAS CONFERIDAS', peca); bip(falta ? 1200 : 1500, falta ? 120 : 600);
+  mostrarPeca('ok', falta ? 'OK' : 'TODAS AS PEÇAS CONFERIDAS', peca); bip(falta ? 1200 : 1500, falta ? 120 : 600);
   tela();
 }
 var buf = '', tmr = null;
 document.addEventListener('keydown', function(e){
   if ($('lista').style.display === 'block') return;
   if (e.key === 'Enter'){ e.preventDefault(); fim(); return; }
-  if (e.key.length === 1){ buf += e.key; clearTimeout(tmr); tmr = setTimeout(fim, 250); }
+  if (e.key.length === 1){ buf += e.key; clearTimeout(tmr); tmr = setTimeout(fim, 300); }
 });
 function fim(){ clearTimeout(tmr); var t = buf.trim(); buf = ''; if (t) ler(t); }
 
 $('bDesfazer').onclick = function(){
-  var p = P(); if (!p || !p.ordem.length) return;
+  var p = P(); if (!pronto(p) || !p.ordem.length) return;
   var id = p.ordem[p.ordem.length-1], peca = p.pecas.filter(function(x){ return x.id === id; })[0];
-  if (!confirm('Desfazer a leitura de:\n' + peca.nome + ' (ID ' + id + ')?')) return;
-  p.ordem.pop(); delete p.lidas[id]; salvar(); mostrar('', 'Leitura desfeita', peca); tela();
+  if (!confirm('Desfazer a leitura da peça ' + rotulo(peca) + ' (ID ' + id + ')?')) return;
+  p.ordem.pop(); delete p.lidas[id]; salvar(); mostrarPeca('', 'Leitura desfeita', peca); tela();
 };
 $('bFaltantes').onclick = function(){
-  var p = P(); if (!p) return;
+  var p = P(); if (!pronto(p)) return;
   var f = p.pecas.filter(function(x){ return !p.lidas[x.id]; });
   $('lTit').textContent = f.length + ' faltando — ' + p.cliente;
   $('lItens').innerHTML = '';
-  f.forEach(function(x){ var li=document.createElement('li'); li.textContent = x.nome + '  ·  ' + (x.modulo||'') + '  ·  ID ' + x.id; $('lItens').appendChild(li); });
+  f.forEach(function(x){ var li=document.createElement('li'); li.textContent = 'Peça ' + rotulo(x) + (x.seq ? '  ·  ID ' + x.id : ''); $('lItens').appendChild(li); });
   $('lista').style.display = 'block';
 };
 $('bFechar').onclick = function(){ $('lista').style.display = 'none'; };
 
-// ---- abrir PDF de etiquetas ----
-$('bPdf').onclick = function(){ $('arq').value=''; $('arq').click(); };
-$('arq').onchange = function(){
-  var f = this.files[0]; if (!f) return;
-  var nome = f.name.replace(/\.pdf$/i,'').replace(/^Etiquetas?( de Pe.as)?\s*-\s*/i,'');
-  if (D.projetos[nome]){ D.ativo = nome; salvar(); tela(); mostrar('', 'Projeto retomado — leituras anteriores mantidas'); return; }
-  mostrar('', 'Lendo etiquetas…');
-  lerEtiquetas(f).then(function(pecas){
-    if (!pecas.length){ mostrar('err', 'Nenhuma etiqueta reconhecida neste PDF'); return; }
-    var cli = prompt('Nome do cliente:', nome) || nome;
-    D.projetos[nome] = {cliente: cli, pecas: pecas, lidas: {}, ordem: []}; D.ativo = nome;
-    // guarda só os 5 projetos mais recentes
-    var ks = Object.keys(D.projetos); if (ks.length > 5) delete D.projetos[ks[0]];
-    salvar(); tela(); mostrar('', pecas.length + ' peças carregadas. Pode começar a bipar.');
-  }).catch(function(e){ mostrar('err', 'Erro ao ler o PDF: ' + e.message); });
-};
-
-// Mesma leitura do AP Expedição: junta os caracteres em linhas e monta cada etiqueta a partir da linha "PÇ:".
-function linhasDaPagina(tc){
-  var it = tc.items.filter(function(i){ return i.str && i.str.trim()!==''; }).map(function(i){
-    var t=i.transform; return {x:t[4], y:t[5], w:i.width||0, h:Math.abs(t[3])||Math.abs(t[0])||8, s:i.str}; });  it.sort(function(a,b){ return Math.abs(a.y-b.y) > 2 ? b.y-a.y : a.x-b.x; });
-  var linhas=[], cur=null;
-  it.forEach(function(i){
-    if (cur && Math.abs(i.y-cur.y) <= 2 && i.x - cur.fim < 30){
-      var gap = i.x - cur.fim; cur.s += (gap > i.h*0.25 ? ' ' : '') + i.s; cur.fim = Math.max(cur.fim, i.x+i.w); cur.h = Math.max(cur.h, i.h);
-    } else {
-      var alvo = null;
-      for (var k=linhas.length-1;k>=0 && k>=linhas.length-8;k--){ var L=linhas[k]; if (Math.abs(i.y-L.y)<=2 && i.x-L.fim>=-1 && i.x-L.fim<30){ alvo=L; break; } }
-      if (alvo){ var g=i.x-alvo.fim; alvo.s += (g > i.h*0.25 ? ' ' : '') + i.s; alvo.fim=Math.max(alvo.fim,i.x+i.w); cur=alvo; }
-      else { cur = {x:i.x, y:i.y, fim:i.x+i.w, s:i.s, h:i.h}; linhas.push(cur); }
-      cur.h = Math.max(cur.h || 0, i.h);
-    }
-  });
-  return linhas;
-}
-function etiquetasDaPagina(linhas){
-  var out=[];
-  linhas.filter(function(l){ return /^P\s*Ç\s*:/i.test(l.s) || /^PÇ/.test(l.s); }).forEach(function(a){
-    var dentro = linhas.filter(function(l){ return l!==a && l.x >= a.x-8 && l.x <= a.x+160 && l.y >= a.y-2 && l.y <= a.y+100; });
-    var p = {nome: a.s.replace(/^P\s*Ç\s*:\s*/i,'').trim()};
-    dentro.forEach(function(l){
-      var s=l.s.trim(), m;
-      if (!p.id && /^\d{5,8}$/.test(s)) p.id = s.replace(/^0+(?=\d)/,'');
-      else if (!p.seq && /^\d+\.\d+$/.test(s)) p.seq = s;
-      else if (!p.modulo && (m = s.match(/^(M\d+|T)\s*-\s*(.*)$/))) p.modulo = m[1] + ' - ' + m[2].trim();
-    });
-    if (p.id) out.push(p);
-  });
-  return out;
-}
-// ---- QR codes do PDF: funciona com qualquer modelo de etiqueta Dinabox ----
-// QR = ...module-viewer/?qrcode=<projeto>-<módulo>-<ID peça>-<usuário>
-function idDoQr(s){ var m = String(s).match(/qrcode=([^&\s]+)/i); if (!m) return null; var p = m[1].split('-'); return p.length >= 3 ? p[p.length-2].replace(/^0+(?=\d)/,'') : null; }
-function rgba(img){
-  var w=img.width, h=img.height, d=img.data, o=new Uint8ClampedArray(w*h*4), x, y, k, i, j;
-  if (img.kind === 1){ var rb=Math.ceil(w/8); for(y=0;y<h;y++) for(x=0;x<w;x++){ var v=(d[y*rb+(x>>3)]>>(7-(x&7)))&1?255:0; k=(y*w+x)*4; o[k]=o[k+1]=o[k+2]=v; o[k+3]=255; } }
-  else if (img.kind === 2){ for(i=0,j=0;i<w*h;i++,j+=3){ o[i*4]=d[j]; o[i*4+1]=d[j+1]; o[i*4+2]=d[j+2]; o[i*4+3]=255; } }
-  else o.set(d.subarray(0, o.length));
-  return o;
-}
-function mult(m, n){ return [m[0]*n[0]+m[2]*n[1], m[1]*n[0]+m[3]*n[1], m[0]*n[2]+m[2]*n[3], m[1]*n[2]+m[3]*n[3], m[0]*n[4]+m[2]*n[5]+m[4], m[1]*n[4]+m[3]*n[5]+m[5]]; }
-// devolve [{id, qr, x0,y0,x1,y1}] com a posição de cada QR na página
-function qrsDaPagina(pg){
-  return pg.getOperatorList().then(function(ops){
-    var O = pdfjsLib.OPS, ctm = [1,0,0,1,0,0], pilha = [], out = [];
-    ops.fnArray.forEach(function(f, i){
-      var a = ops.argsArray[i];
-      if (f === O.save) pilha.push(ctm);
-      else if (f === O.restore) ctm = pilha.pop() || ctm;
-      else if (f === O.transform) ctm = mult(ctm, a);
-      else if (f === O.paintFormXObjectBegin){ pilha.push(ctm); if (a[0]) ctm = mult(ctm, a[0]); }
-      else if (f === O.paintFormXObjectEnd) ctm = pilha.pop() || ctm;
-      else if (f === O.paintImageXObject){
-        var im; try { im = pg.objs.get(a[0]); } catch(e){ try { im = pg.commonObjs.get(a[0]); } catch(e2){} }
-        if (!im || !im.data || im.width > 2000) return;
-        var r = jsQR(rgba(im), im.width, im.height, {inversionAttempts: 'attemptBoth'});
-        var id = r && idDoQr(r.data); if (!id) return;
-        var xs = [ctm[4], ctm[0]+ctm[2]+ctm[4]], ys = [ctm[5], ctm[1]+ctm[3]+ctm[5]];
-        out.push({id: id, qr: r.data, x0: Math.min(xs[0],xs[1]), x1: Math.max(xs[0],xs[1]), y0: Math.min(ys[0],ys[1]), y1: Math.max(ys[0],ys[1])});
-      }
-    });
-    return out;
-  });
-}
-// nome da peça: texto com a maior letra perto do QR (acima e à direita); seq "1.1" e módulo "M84 Torre" no detalhe
-function nomePerto(q, linhas){
-  var w = q.x1-q.x0, h = q.y1-q.y0;
-  var perto = linhas.filter(function(l){ return l.x >= q.x0 - w*0.3 && l.x <= q.x1 + w*2.5 && l.y >= q.y0 - h*0.6 && l.y <= q.y1 + h*0.8; });
-  var p = {id: q.id}, maior = 0;
-  perto.forEach(function(l){
-    var s = l.s.trim(), m;
-    if (!p.seq && (m = s.match(/(^|\s)(\d+\.\d+)(\s|$)/))) p.seq = m[2];
-    if (!p.modulo && /^M\d+\s+\S/.test(s)) p.modulo = s;
-    if (/[A-Za-zÀ-ú]{3}/.test(s) && !/^M\d+/.test(s) && !/\d+\s*mm|Qtd|\d+\s*x\s*\d+/i.test(s) && l.h > maior){ maior = l.h; p.nome = s.replace(/^P\s*Ç\s*:\s*/i,''); }
-  });
-  if (!p.nome) p.nome = 'Peça ' + q.id;
-  return p;
-}
-function lerEtiquetas(f){
-  return f.arrayBuffer().then(function(b){ return pdfjsLib.getDocument({data: new Uint8Array(b)}).promise; }).then(function(pdf){
-    var todas=[], vistos={}, i=1;
-    function prox(){
-      if (i>pdf.numPages) return todas;
-      var pg;
-      return pdf.getPage(i++).then(function(p){ pg = p; return Promise.all([pg.getTextContent(), qrsDaPagina(pg)]); }).then(function(r){
-        var linhas = linhasDaPagina(r[0]), porTexto = {};
-        etiquetasDaPagina(linhas).forEach(function(p){ porTexto[p.id] = p; });   // modelo com "PÇ:" dá nome mais certo
-        r[1].forEach(function(q){ if (!vistos[q.id]){ vistos[q.id]=1; todas.push(porTexto[q.id] || nomePerto(q, linhas)); } });
-        Object.keys(porTexto).forEach(function(id){ if (!vistos[id]){ vistos[id]=1; todas.push(porTexto[id]); } });
-        pg.cleanup();
-        mostrar('', 'Lendo página ' + (i-1) + ' de ' + pdf.numPages + '… ' + todas.length + ' etiquetas');
-        return prox();
-      });
-    }
-    return prox();
-  });
-}
-
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 tela();
-(function(){ var p = P(); if (p && p.ordem.length){ var id = p.ordem[p.ordem.length-1];
-  mostrar('', 'Última peça lida', p.pecas.filter(function(x){ return x.id === id; })[0]); } })();
+(function(){ var p = P(); if (pronto(p) && p.ordem.length){ var id = p.ordem[p.ordem.length-1];
+  mostrarPeca('', 'Última peça lida', p.pecas.filter(function(x){ return x.id === id; })[0]); } })();
 </script>
 </body>
 </html>
