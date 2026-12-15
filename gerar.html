@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gerar QR do projeto</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:system-ui,Arial,sans-serif;margin:0;padding:24px;background:#f4f4f4;color:#111}
+#painel{max-width:720px;margin:0 auto 24px;background:#fff;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px}
+h1{font-size:22px;margin:0}
+label{font-size:15px;color:#444}
+input[type=text]{width:100%;font-size:20px;padding:10px;border:1px solid #bbb;border-radius:8px}
+button{font-size:18px;padding:12px 18px;border-radius:8px;border:0;background:#111;color:#fff;cursor:pointer}
+button:disabled{opacity:.4}
+#msg{font-size:16px;min-height:22px}
+#folha{max-width:190mm;margin:0 auto;background:#fff;padding:10mm;display:none}
+#folha h2{font-size:26px;margin:0 0 2mm}
+#folha .sub{font-size:15px;color:#333;margin-bottom:6mm}
+#qrs{display:flex;flex-wrap:wrap;gap:8mm}
+.qr{width:80mm;text-align:center;font-size:18px;font-weight:700;page-break-inside:avoid}
+.qr svg{width:80mm;height:80mm;display:block}
+@media print{ body{background:#fff;padding:0} #painel{display:none} #folha{padding:0} }
+</style>
+</head>
+<body>
+<div id="painel">
+  <h1>Gerar QR do projeto para a expedição</h1>
+  <label>1. PDF de etiquetas da Dinabox</label>
+  <input type="file" id="arq" accept="application/pdf,.pdf">
+  <label>2. Cliente (aparece no tablet)</label>
+  <input type="text" id="cliente" placeholder="Nome do cliente">
+  <div id="msg"></div>
+  <button id="bImprimir" disabled>3. Imprimir folha</button>
+</div>
+<div id="folha">
+  <h2 id="fCli"></h2>
+  <div class="sub" id="fSub"></div>
+  <div id="qrs"></div>
+</div>
+<script src="pdf.min.js"></script>
+<script src="jsQR.js"></script>
+<script src="qrcode.js"></script>
+<script src="codec.js"></script>
+<script src="leitor.js"></script>
+<script>
+var $ = function(i){ return document.getElementById(i); };
+var pecas = null;
+function msg(t, erro){ $('msg').textContent = t; $('msg').style.color = erro ? '#b00' : '#111'; }
+$('arq').onchange = function(){
+  var f = this.files[0]; if (!f) return;
+  pecas = null; $('bImprimir').disabled = true; $('folha').style.display = 'none';
+  if (!$('cliente').value) $('cliente').value = f.name.replace(/\.pdf$/i,'').replace(/^Etiquetas?( de Pe.as)?\s*-\s*/i,'');
+  msg('Lendo etiquetas…');
+  Leitor.ler(f, function(i, n, q){ msg('Lendo página ' + i + ' de ' + n + '… ' + q + ' peças'); }).then(function(p){
+    if (!p.length){ msg('Nenhuma etiqueta reconhecida neste PDF.', true); return; }
+    pecas = p; montar();
+  }).catch(function(e){ msg('Erro ao ler o PDF: ' + e.message, true); });
+};
+$('cliente').oninput = function(){ if (pecas) montar(); };
+function montar(){
+  var cli = Codec.limpaCliente($('cliente').value) || 'CLIENTE';
+  var textos;
+  try { textos = Codec.gerar(pecas, cli); } catch(e){ msg(e.message, true); return; }
+  $('fCli').textContent = cli;
+  $('fSub').textContent = pecas.length + ' peças · ' + new Date().toLocaleDateString('pt-BR') + ' · No tablet, bipe ' + (textos.length > 1 ? 'todos os ' + textos.length + ' QR desta folha' : 'este QR') + ' antes das peças.';
+  $('qrs').innerHTML = '';
+  textos.forEach(function(t, i){
+    var q = qrcode(0, 'M'), div = document.createElement('div');
+    q.addData(t.slice(0, 12), 'Alphanumeric');                         // CONF + números (cabeçalho)
+    var resto = t.slice(12), n = +t.slice(10, 12);
+    if (n) q.addData(resto.slice(0, n), 'Alphanumeric');                 // CLIENTE
+    q.addData(resto.slice(n), 'Numeric');                                // peças
+    q.make();
+    div.className = 'qr'; div.innerHTML = q.createSvgTag({cellSize: 4, margin: 4, scalable: true}) + 'QR ' + (i+1) + ' de ' + textos.length;
+    $('qrs').appendChild(div);
+  });
+  $('folha').style.display = 'block'; $('bImprimir').disabled = false;
+  msg(pecas.length + ' peças em ' + textos.length + ' QR. Confira o cliente e imprima.');
+}
+$('bImprimir').onclick = function(){ window.print(); };
+</script>
+</body>
+</html>
